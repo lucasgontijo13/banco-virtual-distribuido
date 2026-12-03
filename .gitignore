@@ -1,0 +1,6 @@
+/build/
+/estado/
+*.bin
+*.bin.tmp
+__pycache__/
+cenario.properties

@@ -1,0 +1,86 @@
+BANCO VIRTUAL | SISTEMAS DISTRIBUÍDOS I • IFMG FORMIGA
+Grupo B — Lucas Gontijo Rodrigues, Kauan Eduardo da Silveira e Rafael André de Sousa
+
+1. EXECUTAR A VERSÃO ENTREGUE
+Descompacte o ZIP e entre na pasta BancoVirtual. Use um terminal POSIX com
+Java 17 ou superior no PATH (java -version). O JGroups 5.3.13.Final já está em
+lib/jgroups.jar. Os comandos abaixo funcionam sem Maven ou acesso à internet.
+
+Para uma demonstração local, abra quatro terminais na pasta e rode, um por terminal:
+  sh banco.sh servidor 1
+  sh banco.sh servidor 2
+  sh banco.sh servidor 3
+  sh banco.sh cliente
+Aguarde o ingresso dos três membros nos dois canais. Dois nós prontos já
+possibilitam login e operações. A UI é interativa. Abra contas para Ana e Bia,
+anote os dois IDs exibidos e entre com o ID e a senha de Ana. Transfira 125,50
+para Bia pesquisando seu nome e consulte saldo e extrato. Ana deve ficar com
+874,50, Bia com 1.125,50 e a auditoria deve continuar em 2.000,00.
+O rodapé mostra o último total consultado. Cada réplica de dados também imprime
+o total ao aplicar uma operação. A consulta e as transferências usam centavos.
+
+2. EXECUTAR EM COMPUTADORES DIFERENTES
+Copie a mesma versão em todas as máquinas. Use uma LAN IPv4 de laboratório
+com conectividade TCP bidirecional. Exemplo com três computadores:
+  export HOSTS=192.168.1.11,192.168.1.12,192.168.1.13
+Faça esse export em cada terminal, inclusive o do cliente, substituindo os IPs
+pelos reais, exatamente na mesma ordem. Na primeira máquina rode
+"sh banco.sh servidor 1", na segunda "sh banco.sh servidor 2" e na terceira
+"sh banco.sh servidor 3". Rode "sh banco.sh cliente" em qualquer uma delas.
+Com duas máquinas, pode-se repetir o IP da segunda nas posições 2 e 3 e rodar
+lá dois processos em terminais separados. Para demonstrar queda de máquina
+inteira mantendo maioria nesse arranjo, desligue a que hospeda apenas um nó.
+Cada identidade i tem portas TCP fixas (exemplo do nó 1 entre parênteses):
+  1190+i registro RMI (1191), 1290+i objetos RMI (1291),
+  7800+i JGroups Dados (7801), 7900+i JGroups Controle (7901).
+Garanta que a rede do laboratório permita essas portas entre as máquinas.
+Cada slot 1, 2 ou 3 deve existir uma única vez e manter seu próprio disco.
+Para mudar a pasta persistente: sh banco.sh servidor 2 /caminho/privado/no2
+Não compartilhe uma mesma pasta de estado entre processos.
+
+3. COMPILAR A PARTIR DO CÓDIGO-FONTE
+Instale um JDK 17+ (java, javac e jar), entre na pasta e execute:
+  sh compilar.sh
+O script compila src/banco/*.java em build/classes e gera banco.jar.
+Execute com sh banco.sh como descrito acima. Em Windows com PowerShell e JDK,
+a distribuição compilada também roda diretamente (com HOSTS em ordem):
+  java -cp "banco.jar;lib/jgroups.jar" banco.Servidor 1 "127.0.0.1,127.0.0.1,127.0.0.1"
+  java -cp "banco.jar;lib/jgroups.jar" banco.Cliente "127.0.0.1,127.0.0.1,127.0.0.1"
+
+4. ROTEIRO DE FALHAS PARA A APRESENTAÇÃO
+(a) Inicie 1, depois 2, depois 3. Cadastre contas, faça login e transfira.
+    Confira o mesmo identificador de transferência nos dois extratos.
+(b) Encerre o processo do nó 1 pelo sistema operacional. Com a mesma sessão
+    no cliente, aguarde a eleição e faça outra transferência. Podem ocorrer
+    tentativas temporariamente indisponíveis durante a detecção da queda.
+(c) Religue 1 com os mesmos argumentos. Procure nos logs de recuperação a
+    posição inicial e a quantidade de operações sincronizadas em cada camada.
+(d) Pare 1 novamente. Faça uma transferência com os nós 2 e 3 e anote o saldo.
+    Pare 2 e 3. Inicie 1 sozinho: as operações aguardam maioria. Inicie 3,
+    verifique o saldo anotado e depois inicie 2. Confira extrato e montante.
+(e) Demonstre rejeição de nome repetido, senha errada e saldo insuficiente.
+
+5. TESTE AUTOMÁTICO (OPCIONAL PARA A DEMONSTRAÇÃO)
+Requer Python 3.8+, JDK 17+, banco.jar compilado e portas do banco livres:
+  python3 testes/integracao.py
+O teste inicia e encerra apenas as JVMs que ele cria. Usa pastas temporárias
+novas, independentes dos dados da apresentação. Imprime o caminho dos logs
+no início. O arquivo cenario.properties nessa pasta contém a sessão de teste.
+Abrange autenticação, concorrência, repetição de uma requisição, leitura,
+extratos, auditoria da CLI, troca de coordenador, recuperação incremental,
+bloqueio sem maioria e reinício com disco antigo. Consulte o relatório.
+Se o serviço não subir, confira a versão do Java, os IPs/portas, o número
+mínimo de nós e se cada servidor consegue escrever no seu diretório de estado.
+O sistema foi projetado para uma LAN confiável e falhas por parada de processo.
+A persistência exige sistema de arquivos local com substituição atômica.
+
+6. ARQUIVOS
+src/banco/         API remota, cliente, gateway, coordenação e estado
+config/banco.xml   pilha utilizada pelos canais Dados e Controle
+banco.jar          classes compiladas da aplicação
+lib/jgroups.jar    biblioteca JGroups com a licença no arquivo interno LICENSE
+compilar.sh        compilação POSIX
+banco.sh           inicialização POSIX
+testes/            teste repetível com três JVMs locais
+Relatorio.pdf      arquitetura, protocolos, decisões e limitações
+

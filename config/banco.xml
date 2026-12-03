@@ -1,0 +1,13 @@
+<config xmlns="urn:org:jgroups">
+  <TCP bind_addr="${banco.ip}" bind_port="${banco.porta}" port_range="0"/>
+  <TCPPING initial_hosts="${banco.sementes}" port_range="0"/>
+  <MERGE3 min_interval="5s" max_interval="10s"/>
+  <FD_ALL3 interval="1000" timeout="5000"/>
+  <VERIFY_SUSPECT2 timeout="1000"/>
+  <pbcast.NAKACK2 use_mcast_xmit="false"/>
+  <UNICAST3/>
+  <pbcast.STABLE desired_avg_gossip="10000" max_bytes="2M"/>
+  <pbcast.GMS join_timeout="2000"/>
+  <SEQUENCER/>
+  <FRAG2 frag_size="48K"/>
+</config>
