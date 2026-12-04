@@ -68,7 +68,25 @@ sh banco.sh servidor 3
 sh banco.sh cliente
 ```
 
-Para usar esses scripts nas quatro máquinas da faculdade, configure antes, **em cada terminal**, `export HOSTS=192.168.1.11,192.168.1.12,192.168.1.13` com os IPs reais. Depois execute a linha correspondente àquela máquina.
+## Linux nas quatro máquinas da faculdade
+
+Nos PCs 1, 2 e 3, rode `ip -br -4 addr` e anote o endereço `172.22.70.X` da interface da faculdade, sem o sufixo de rede (por exemplo, `/24`). Nos comandos abaixo, **11, 12 e 13 são exemplos**. Substitua-os pelos últimos números dos IPs reais dos PCs 1, 2 e 3, nessa ordem. Repita a mesma lista nas quatro máquinas. O PC 4 usa esses endereços para encontrar os servidores.
+
+Na pasta que contém `banco.sh`, execute **somente a linha do seu PC**. A atribuição `HOSTS="..."` já passa a lista ao script na mesma linha.
+
+```bash
+# PC 1 — servidor 1
+HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 1
+
+# PC 2 — servidor 2
+HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 2
+
+# PC 3 — servidor 3
+HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 3
+
+# PC 4 — cliente
+HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh cliente
+```
 
 ## Experimentar uma transferência e a queda de um servidor
 
