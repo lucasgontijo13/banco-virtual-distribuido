@@ -76,16 +76,16 @@ Na pasta que contém `banco.sh`, execute **somente a linha do seu PC**. A atribu
 
 ```bash
 # PC 1 — servidor 1
-HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 1
+HOSTS="172.22.70.5,172.22.70.6,172.22.70.7" sh banco.sh servidor 1
 
 # PC 2 — servidor 2
-HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 2
+HOSTS="172.22.70.5,172.22.70.6,172.22.70.7" sh banco.sh servidor 2
 
 # PC 3 — servidor 3
-HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh servidor 3
+HOSTS="172.22.70.5,172.22.70.6,172.22.70.7" sh banco.sh servidor 3
 
 # PC 4 — cliente
-HOSTS="172.22.70.11,172.22.70.12,172.22.70.13" sh banco.sh cliente
+HOSTS="172.22.70.5,172.22.70.6,172.22.70.7" sh banco.sh cliente
 ```
 
 ## Experimentar uma transferência e a queda de um servidor
