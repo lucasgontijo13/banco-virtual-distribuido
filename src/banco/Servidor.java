@@ -11,27 +11,30 @@ import banco.Api.Pedido;
 import banco.Api.Resposta;
 
 public final class Servidor {
-    final Replica dados, controle;
+    final Replica replica;
     final Rede rede;
     final Registry registro;
-    final Api dadosRpc, controleRpc, gateway;
-    boolean dadosPublicado, controlePublicado;
+    final Api servico, gateway;
+    boolean publicado;
 
-    Servidor(int slot, Rede rede, Path pasta) throws Exception {
+    Servidor(String camada, int slot, Rede rede, Path pasta) throws Exception {
         this.rede = rede;
         String ip = rede.ips[slot - 1];
         System.setProperty("java.rmi.server.hostname", ip);
-        registro = LocateRegistry.createRegistry(1190 + slot);
-        dados = new Replica("Dados", slot, pasta, ip, 7800 + slot, rede.sementes(7801));
-        controle = new Replica("Controle", slot, pasta, ip, 7900 + slot, rede.sementes(7901));
-        dadosRpc = p -> remoto(() -> dados.operar(p, p.acao().equals("abrir") || p.acao().equals("transferir")));
-        controleRpc = p -> remoto(() -> controlar(p));
-        gateway = p -> rede.pedir("Controle", p);
-        int porta = 1290 + slot;
-        UnicastRemoteObject.exportObject(dadosRpc, porta);
-        UnicastRemoteObject.exportObject(controleRpc, porta);
-        UnicastRemoteObject.exportObject(gateway, porta);
-        registro.rebind("Banco", gateway);
+        boolean controle = camada.equals("Controle");
+        int baseCanal = controle ? 7900 : 7800;
+        int porta = (controle ? 1290 : 2290) + slot;
+        registro = LocateRegistry.createRegistry(Rede.portaRegistro(camada, slot));
+        replica = new Replica(camada, slot, pasta, ip, baseCanal + slot, rede.sementes(baseCanal + 1));
+        if (controle) {
+            servico = p -> remoto(() -> controlar(p));
+            gateway = p -> rede.pedir("Controle", p);
+            registro.rebind("Banco", UnicastRemoteObject.exportObject(gateway, porta));
+        } else {
+            servico = p -> remoto(() -> replica.operar(p, p.acao().equals("abrir") || p.acao().equals("transferir")));
+            gateway = null;
+        }
+        UnicastRemoteObject.exportObject(servico, porta);
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(this::atualizar, 0, 400,
                 TimeUnit.MILLISECONDS);
     }
@@ -46,24 +49,20 @@ public final class Servidor {
 
     void atualizar() {
         try {
-            dadosPublicado = publicar(dados, dadosRpc, dadosPublicado);
-            controlePublicado = publicar(controle, controleRpc, controlePublicado);
+            replica.manter();
+            boolean ativo = replica.lider() && replica.preparada != null;
+            if (ativo && !publicado)
+                registro.rebind(replica.camada, servico);
+            if (!ativo && publicado)
+                registro.unbind(replica.camada);
+            publicado = ativo;
         } catch (Exception ex) {
             System.err.println("Atualização: " + ex);
         }
     }
 
-    boolean publicar(Replica replica, Api api, boolean publicado) throws Exception {
-        replica.manter();
-        boolean ativo = replica.lider() && replica.preparada != null;
-        if (ativo && !publicado)
-            registro.rebind(replica.camada, api);
-        if (!ativo && publicado)
-            registro.unbind(replica.camada);
-        return ativo;
-    }
-
     Resposta controlar(Pedido p) throws Exception {
+        Replica controle = replica;
         controle.trava.lock();
         try {
             controle.preparar(controle.canal.getView());
@@ -124,9 +123,18 @@ public final class Servidor {
     }
 
     public static void main(String[] a) throws Exception {
-        int slot = Integer.parseInt(a[0]);
+        boolean separado = a.length > 0 && (a[0].equals("controle") || a[0].equals("dados"));
+        int inicio = separado ? 1 : 0;
+        if (a.length < inicio + 2 || a.length > inicio + 3)
+            throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número ip1,ip2,ip3 [diretório]");
+        int slot = Integer.parseInt(a[inicio]);
         if (slot < 1 || slot > 3)
             throw new IllegalArgumentException("Nó deve ser 1, 2 ou 3");
-        new Servidor(slot, new Rede(a[1]), Path.of(a.length > 2 ? a[2] : "estado/no" + slot));
+        Rede rede = new Rede(a[inicio + 1]);
+        Path pasta = Path.of(a.length == inicio + 3 ? a[inicio + 2] : "estado/no" + slot);
+        if (!separado || a[0].equals("dados"))
+            new Servidor("Dados", slot, rede, pasta);
+        if (!separado || a[0].equals("controle"))
+            new Servidor("Controle", slot, rede, pasta);
     }
 }

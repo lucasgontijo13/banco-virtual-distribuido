@@ -1,4 +1,4 @@
-"""Teste de falhas com três JVMs em loopback. Executar com o cluster de demonstração parado."""
+"""Teste de falhas com Controle e Dados em seis JVMs locais. Pare a demonstração antes."""
 import os
 import pathlib
 import subprocess
@@ -12,17 +12,28 @@ CP = os.pathsep.join(["banco.jar", "lib/jgroups.jar"])
 processos = {}
 logs = {}
 
-def iniciar(i):
-    log = (pasta / f"no{i}.log").open("ab")
-    logs[i] = log
-    processos[i] = subprocess.Popen(["java", "-cp", CP, "banco.Servidor", str(i), HOSTS,
+def iniciar(camada, i):
+    chave = (camada, i)
+    log = (pasta / f"{camada}{i}.log").open("ab")
+    logs[chave] = log
+    processos[chave] = subprocess.Popen(["java", "-cp", CP, "banco.Servidor", camada, str(i), HOSTS,
                                      str(pasta / f"no{i}")], cwd=ROOT, stdout=log, stderr=log, creationflags=FLAGS)
 
-def parar(i):
-    proc = processos.pop(i)
+def parar(camada, i):
+    chave = (camada, i)
+    proc = processos.pop(chave)
     proc.kill()
     proc.wait(timeout=15)
-    logs.pop(i).close()
+    logs.pop(chave).close()
+
+def aguardar_log(camada, i, trecho):
+    arquivo = pasta / f"{camada}{i}.log"
+    limite = time.monotonic() + 45
+    while time.monotonic() < limite:
+        if trecho in arquivo.read_text(errors="replace"):
+            return
+        time.sleep(0.25)
+    raise AssertionError(f"Ausente em {arquivo}: {trecho}")
 
 def verificar(fase, tentar=False):
     limite = time.monotonic() + (55 if tentar else 0)
@@ -41,41 +52,60 @@ print("Evidências:", pasta, flush=True)
 try:
     subprocess.run(["javac", "--release", "17", "-encoding", "UTF-8", "-cp", CP, "-d", str(pasta),
                     "testes/Verifica.java"], cwd=ROOT, check=True)
-    iniciar(1)
-    time.sleep(5)
+    for i in (1, 2, 3):
+        iniciar("controle", i)
+        aguardar_log("controle", i, "Controle composi")
+    aguardar_log("controle", 1, "[Controle-1, Controle-2, Controle-3]")
+    assert not list(pasta.glob("no*/Dados.bin"))
     verificar("bloqueado")
-    iniciar(2)
+    iniciar("dados", 1)
+    aguardar_log("dados", 1, "Dados composi")
+    verificar("bloqueado")
+    iniciar("dados", 2)
     verificar("pronto", True)
-    iniciar(3)
-    time.sleep(5)
+    iniciar("dados", 3)
+    aguardar_log("dados", 1, "[Dados-1, Dados-2, Dados-3]")
     verificar("inicial")
     tela = subprocess.run(["java","-cp",CP,"banco.Cliente",HOSTS], cwd=ROOT, input=b"3\n0\n",
                           capture_output=True, check=True, timeout=20)
     assert b"2 conta(s) | total 2000.00" in tela.stdout, "rodapé da interface"
-    parar(1)
-    time.sleep(8)
+    def composicoes(camada):
+        return [linha for linha in (pasta / f"{camada}2.log").read_bytes().splitlines()
+                if linha.startswith(camada.capitalize().encode() + b" composi")]
+    controle_antes = composicoes("controle")
+    parar("dados", 1)
+    aguardar_log("dados", 2, "[Dados-2, Dados-3]")
     verificar("pronto", True)
     verificar("sem_lider")
-    iniciar(1)
-    time.sleep(6)
+    iniciar("dados", 1)
+    aguardar_log("dados", 1, "sincronizou 1 opera")
     verificar("restaurado")
-    assert "sincronizou 1 opera" in (pasta/"no1.log").read_text(errors="replace"), "delta de retorno"
-    parar(1)
+    assert composicoes("controle") == controle_antes, "Controle mudou durante queda de Dados"
+    print("OK queda isolada de Dados e retorno por delta", flush=True)
+    dados_antes = composicoes("dados")
+    parar("controle", 1)
+    aguardar_log("controle", 2, "[Controle-2, Controle-3]")
+    verificar("restaurado", True)
+    assert composicoes("dados") == dados_antes, "Dados mudou durante queda de Controle"
+    print("OK queda isolada de Controle, sessão preservada", flush=True)
+    parar("dados", 1)
     # Deixa o disco de 1 atrás dos demais no reinício completo.
     verificar("pronto", True)
     verificar("escrita_extra")
-    parar(2)
-    parar(3)
-    iniciar(1)
-    time.sleep(5)
+    for chave in list(processos):
+        parar(*chave)
+    iniciar("controle", 1)
+    iniciar("dados", 1)
+    aguardar_log("dados", 1, "Dados composi")
     verificar("bloqueado")
-    iniciar(3)
+    iniciar("controle", 3)
+    iniciar("dados", 3)
     verificar("pronto", True)
     verificar("reinicio")
-    iniciar(2)
-    time.sleep(5)
+    iniciar("controle", 2)
+    iniciar("dados", 2)
     verificar("reinicio")
 finally:
-    for i in list(processos):
-        parar(i)
+    for chave in list(processos):
+        parar(*chave)
 

@@ -31,10 +31,10 @@ public class Verifica {
                 var a=ok("abrir","","Ana","senha1",0);
                 b=ok("abrir","","Bia","senha2",0);
                 exige(!pedir("abrir",""," ana ","x",0).ok(),"duplicidade");
-                exige(!pedir("login","",a,"errada",0).ok(),"senha");
+                exige(!pedir("login","","Ana","errada",0).ok(),"senha");
                 exige(!pedir("saldo","","","",0).ok(),"autenticação");
-                s=ok("login","",a,"senha1",0);
-                String sb=ok("login","",b,"senha2",0);
+                s=ok("login","","Ana","senha1",0);
+                String sb=ok("login","","Bia","senha2",0);
                 igual(ok("buscar",s,"bia","",0),b);
                 exige(!pedir("transferir",s,a,"",100).ok(),"mesma conta");
                 exige(!pedir("transferir",s,b,"",-1).ok(),"valor negativo");

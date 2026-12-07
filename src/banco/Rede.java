@@ -14,8 +14,8 @@ final class Rede {
             throw new IllegalArgumentException("Informe exatamente três endereços, na ordem dos nós.");
     }
 
-    Registry registro(int i) throws RemoteException {
-        return LocateRegistry.getRegistry(ips[i], 1191 + i);
+    static int portaRegistro(String servico, int slot) {
+        return (servico.equals("Dados") ? 2190 : 1190) + slot;
     }
 
     String sementes(int base) {
@@ -29,7 +29,8 @@ final class Rede {
         Exception ultima = null;
         for (int i = 0; i < 3; i++) {
             try {
-                return ((Api) registro(i).lookup(nome)).executar(p);
+                Registry registro = LocateRegistry.getRegistry(ips[i], portaRegistro(nome, i + 1));
+                return ((Api) registro.lookup(nome)).executar(p);
             } catch (RemoteException | NotBoundException ex) {
                 ultima = ex;
             }
