@@ -11,13 +11,21 @@ public interface Api extends Remote {
         static Pedido novo(String acao, String sessao, String alvo, String texto, long valor) {
             return new Pedido(UUID.randomUUID(), acao, sessao, alvo, texto, valor);
         }
+
         Pedido como(String op, String origem, String detalhe) {
             return new Pedido(id, op, origem, alvo, detalhe, valor);
         }
     }
+
     record Resposta(boolean ok, String texto) implements Serializable {
-        static Resposta sim(String texto) { return new Resposta(true, texto); }
-        static Resposta nao(String texto) { return new Resposta(false, texto); }
+        static Resposta sim(String texto) {
+            return new Resposta(true, texto);
+        }
+
+        static Resposta nao(String texto) {
+            return new Resposta(false, texto);
+        }
     }
+
     Resposta executar(Pedido pedido) throws RemoteException;
 }
