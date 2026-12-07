@@ -10,6 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HOSTS = "127.0.0.1,127.0.0.1,127.0.0.1"
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 CP = os.pathsep.join(["banco.jar", "lib/jgroups.jar"])
+JAVA = ["java", "-Djava.net.preferIPv4Stack=true"]
 processos = {}
 logs = {}
 
@@ -17,7 +18,7 @@ def iniciar(camada, i):
     chave = (camada, i)
     log = (pasta / f"{camada}{i}.log").open("ab")
     logs[chave] = log
-    processos[chave] = subprocess.Popen(["java", "-cp", CP, "banco.Servidor", camada, str(i), HOSTS,
+    processos[chave] = subprocess.Popen(JAVA + ["-cp", CP, "banco.Servidor", camada, str(i), HOSTS,
                                      str(pasta / f"no{i}")], cwd=ROOT, stdout=log, stderr=log, creationflags=FLAGS)
 
 def parar(camada, i):
@@ -39,8 +40,8 @@ def aguardar_log(camada, i, trecho):
 def verificar(fase, tentar=False, timeout=50):
     limite = time.monotonic() + (55 if tentar else 0)
     while True:
-        r = subprocess.run(["java", "-cp", CP + os.pathsep + str(pasta), "banco.Verifica",
-                            fase, str(pasta / "cenario.properties")], cwd=ROOT, capture_output=True, timeout=timeout)
+        r = subprocess.run(JAVA + ["-cp", CP + os.pathsep + str(pasta), "banco.Verifica",
+                            fase, str(pasta / "cenario.properties"), HOSTS], cwd=ROOT, capture_output=True, timeout=timeout)
         if r.returncode == 0:
             if r.stdout:
                 print(r.stdout.decode(errors="replace").strip(), flush=True)
@@ -51,8 +52,11 @@ def verificar(fase, tentar=False, timeout=50):
         time.sleep(1)
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--automatico", action="store_true", help="Descobre servidores e gateway por multicast")
 parser.add_argument("--concorrencia", action="store_true", help="Executa 100 rodadas simultâneas de B e C para A")
 args = parser.parse_args()
+if args.automatico:
+    HOSTS = "auto"
 pasta = pathlib.Path(tempfile.mkdtemp(prefix="banco-virtual-"))
 print("Evidências:", pasta, flush=True)
 try:
@@ -76,7 +80,10 @@ try:
         verificar("concorrencia", timeout=600)
         raise SystemExit(0)
     verificar("inicial")
-    tela = subprocess.run(["java","-cp",CP,"banco.Cliente",HOSTS], cwd=ROOT, input=b"3\n0\n",
+    cliente = JAVA + ["-cp", CP, "banco.Cliente"]
+    if not args.automatico:
+        cliente.append(HOSTS)
+    tela = subprocess.run(cliente, cwd=ROOT, input=b"3\n0\n",
                           capture_output=True, check=True, timeout=20)
     assert b"2 conta(s) | total 2000.00" in tela.stdout, "rodapé da interface"
     def composicoes(camada):

@@ -14,88 +14,34 @@ cd banco-virtual-distribuido
 java -version
 ```
 
-## Rodar nas quatro máquinas da faculdade
-
-Em cada um dos três PCs servidores, execute `ipconfig` no PowerShell e anote o **Endereço IPv4** do adaptador conectado à rede da faculdade. Mantenha a mesma ordem de endereços nos quatro PCs.
-
-| Computador | Programa | Como entra na lista |
-| --- | --- | --- |
-| PC 1 | Servidor 1 | Primeiro IPv4 |
-| PC 2 | Servidor 2 | Segundo IPv4 |
-| PC 3 | Servidor 3 | Terceiro IPv4 |
-| PC 4 | Cliente | Usa a lista dos três servidores |
-
-**Em cada PC**, abra o PowerShell na pasta do projeto e defina a variável abaixo. Troque os três IPs de exemplo pelos endereços reais. O IP do PC 4 fica fora dessa lista.
-
-```powershell
-$servidores = "192.168.1.11,192.168.1.12,192.168.1.13"
-```
-
-Abra dois terminais em cada PC servidor e defina `$servidores` nos dois. Execute uma linha por terminal na pasta do projeto. No PC 4 basta um terminal. Para que o nó 1 comece como coordenador das duas camadas, espere as primeiras linhas de composição de Dados e Controle no PC 1 antes de iniciar o PC 2.
-
-```powershell
-# PC 1
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor controle 1 $servidores
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor dados 1 $servidores
-
-# PC 2
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor controle 2 $servidores
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor dados 2 $servidores
-
-# PC 3
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor controle 3 $servidores
-java -cp "banco.jar;lib/jgroups.jar" banco.Servidor dados 3 $servidores
-
-# PC 4
-java -cp "banco.jar;lib/jgroups.jar" banco.Cliente $servidores
-```
-
-**Como conferir:** nos servidores, procure a lista de três membros tanto em `Dados composição` quanto em `Controle composição`. O primeiro nome da lista final é o coordenador daquele canal. No PC 4 aparece o menu do banco.
-
-## Rodar tudo no próprio PC
-
-**Windows PowerShell.** Abra sete terminais na pasta do projeto. Em **cada** um, defina a lista local:
-
-```powershell
-$servidores = "127.0.0.1,127.0.0.1,127.0.0.1"
-```
-
-Use os sete comandos Java da seção anterior, um por terminal. Os processos usam portas diferentes.
-
-**Linux ou Git Bash.** Os scripts usam os endereços locais por padrão. Abra sete terminais e execute uma linha em cada:
-
-```sh
-sh controle.sh 1
-sh dados.sh 1
-sh controle.sh 2
-sh dados.sh 2
-sh controle.sh 3
-sh dados.sh 3
-sh cliente.sh
-```
-
 ## Linux nas quatro máquinas da faculdade
 
-Nos PCs 1, 2 e 3, rode `ip -br -4 addr` e confira o IPv4 da rede da faculdade. O exemplo usa a ordem do ensaio: PC 1 em `.7`, PC 2 em `.6`, PC 3 em `.5`. Se os IPs mudarem, atualize a lista em todas as máquinas, mantendo a mesma ordem. O cliente também usa essa lista.
+Use a mesma versão da branch nos quatro PCs conectados à LAN. O multicast IPv4 permite descobrir as réplicas e os gateways. Em cada PC servidor, abra **dois terminais** na pasta do projeto. Se um terminal guardou a lista de um ensaio antigo, execute `unset HOSTS` nele antes de começar.
 
-Na pasta que contém `banco.sh`, execute as duas linhas do seu PC servidor em **terminais separados**. A atribuição `HOSTS="..."` passa a lista ao script na mesma linha.
+| Máquina | Terminal 1 | Terminal 2 |
+| --- | --- | --- |
+| PC 1 | `sh controle.sh 1` | `sh dados.sh 1` |
+| PC 2 | `sh controle.sh 2` | `sh dados.sh 2` |
+| PC 3 | `sh controle.sh 3` | `sh dados.sh 3` |
+| PC 4 | `sh cliente.sh` | |
 
-```bash
-# PC 1 — servidor 1
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh controle.sh 1
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh dados.sh 1
+Os números identificam réplicas e seus diretórios de estado. Para a demonstração com o nó 1 como primeiro coordenador, aguarde as primeiras linhas de composição no PC 1 antes de iniciar os PCs 2 e 3. Com os três membros nos canais Dados e Controle, abra o cliente no PC 4 e faça uma operação. Esse teste confirma tanto a descoberta quanto o acesso via RMI.
 
-# PC 2 — servidor 2
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh controle.sh 2
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh dados.sh 2
+### Como o cliente encontra o banco
 
-# PC 3 — servidor 3
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh controle.sh 3
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh dados.sh 3
+O JGroups usa MPING para descobrir por multicast os membros de cada grupo e TCP para a comunicação. Há um grupo auxiliar de diretório. Nele, Controle e Dados se identificam por camada e número. O cliente entra nesse diretório para obter os endereços dos gateways e procurar o serviço Banco no registro RMI. Clientes ficam fora das votações de Controle e Dados. O mesmo diretório permite ao Controle localizar Dados após uma troca de coordenador.
 
-# PC 4 — cliente
-HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh cliente.sh
+### Windows ou ensaio em um único computador
+
+Com Git Bash, use os mesmos scripts da tabela. No PowerShell, execute diretamente o Java, por exemplo no PC 1 e no cliente:
+
+```powershell
+java "-Djava.net.preferIPv4Stack=true" -cp "banco.jar;lib/jgroups.jar" banco.Servidor controle 1
+java "-Djava.net.preferIPv4Stack=true" -cp "banco.jar;lib/jgroups.jar" banco.Servidor dados 1
+java "-Djava.net.preferIPv4Stack=true" -cp "banco.jar;lib/jgroups.jar" banco.Cliente
 ```
+
+Nos demais PCs use os números 2 e 3. Para um ensaio local, abra sete terminais no mesmo computador, um por processo da tabela.
 
 ## Experimentar uma transferência e a queda de um servidor
 
@@ -115,7 +61,7 @@ Na transferência, o caminho é **cliente → gateway → Controle → Dados**. 
 | --- | --- |
 | [Cliente.java](src/banco/Cliente.java) | Exibe o menu, guarda a sessão e transforma as entradas do usuário em pedidos. |
 | [Api.java](src/banco/Api.java) | Define a interface remota e os campos de um pedido e de sua resposta. |
-| [Rede.java](src/banco/Rede.java) | Usa os três endereços configurados para localizar os serviços pelos nomes nos registros RMI. |
+| [Rede.java](src/banco/Rede.java) | Descobre os membros pelo diretório do grupo e localiza os serviços em seus registros RMI. |
 | [Servidor.java](src/banco/Servidor.java) | Inicia o nó, publica os serviços e encaminha os pedidos entre gateway, Controle e Dados. |
 | [Estado.java](src/banco/Estado.java) | Implementa as regras de cadastro, autenticação, saldo e transferência. Mantém valores em centavos e gera os lançamentos dos extratos. |
 | [Replica.java](src/banco/Replica.java) | Coordena escritas, reserva as contas envolvidas, coleta confirmações, grava o diário em disco e sincroniza membros que retornam. |
@@ -150,10 +96,8 @@ Com as portas livres, execute `python3 testes/integracao.py --concorrencia` no L
 
 ## Se os PCs não se encontrarem
 
-Confira se os quatro terminais usam a mesma lista de IPv4 e se o número de cada servidor corresponde à posição do próprio IP. Se abriu outro PowerShell, defina `$servidores` novamente. Com o PC 1 ligado, teste de outro computador a porta do canal de Dados, substituindo o IP abaixo pelo real:
+Confira se os processos anunciam um endereço físico da placa da LAN e se estão todos no mesmo modo. Estar no mesmo Wi-Fi ou switch só basta quando a rede permite comunicação entre os PCs e multicast no grupo **239.192.71.43**, portas UDP **45731–45733**. O diretório usa TCP **8300–8399**. Os canais de Dados e Controle usam TCP **7801–7803** e **7901–7903**; Controle/gateway usa TCP **1191–1193** e **1291–1293** para RMI, e Dados usa **2191–2193** e **2291–2293**.
 
-```powershell
-Test-NetConnection 192.168.1.11 -Port 7801
-```
+Se houver bloqueio de multicast no laboratório, ainda é possível usar a lista manual em todos os terminais. Exemplo: `HOSTS="172.22.70.7,172.22.70.6,172.22.70.5" sh controle.sh 1`. Repita a mesma atribuição para os scripts de Dados e do cliente. Esse modo usa TCPPING e consulta os registros nos IPs informados.
 
-`TcpTestSucceeded : True` confirma o acesso a essa porta. Controle e gateway usam TCP **1191–1193** para os registros RMI e **1291–1293** para os objetos remotos. Dados usa **2191–2193** e **2291–2293** respectivamente. Os canais JGroups usam **7801–7803** (Dados) e **7901–7903** (Controle). Use a mesma versão do pacote nas quatro máquinas.
+Para reproduzir o teste de descoberta com seis JVMs de servidor e um cliente local, use `python3 testes/integracao.py --automatico` com os processos da demonstração parados.

@@ -17,15 +17,14 @@ public final class Servidor {
     final Api servico, gateway;
     boolean publicado;
 
-    Servidor(String camada, int slot, Rede rede, Path pasta) throws Exception {
-        this.rede = rede;
-        String ip = rede.ips[slot - 1];
+    Servidor(String camada, int slot, String hosts, Path pasta) throws Exception {
+        rede = new Rede(hosts, camada + "-" + slot);
+        String ip = rede.ipLocal(slot);
         System.setProperty("java.rmi.server.hostname", ip);
         boolean controle = camada.equals("Controle");
-        int baseCanal = controle ? 7900 : 7800;
         int porta = (controle ? 1290 : 2290) + slot;
         registro = LocateRegistry.createRegistry(Rede.portaRegistro(camada, slot));
-        replica = new Replica(camada, slot, pasta, ip, baseCanal + slot, rede.sementes(baseCanal + 1));
+        replica = new Replica(camada, slot, pasta, rede);
         if (controle) {
             servico = p -> remoto(() -> controlar(p));
             gateway = p -> rede.pedir("Controle", p);
@@ -125,16 +124,16 @@ public final class Servidor {
     public static void main(String[] a) throws Exception {
         boolean separado = a.length > 0 && (a[0].equals("controle") || a[0].equals("dados"));
         int inicio = separado ? 1 : 0;
-        if (a.length < inicio + 2 || a.length > inicio + 3)
-            throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número ip1,ip2,ip3 [diretório]");
+        if (a.length < inicio + 1 || a.length > inicio + 3)
+            throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número [auto|ip1,ip2,ip3] [diretório]");
         int slot = Integer.parseInt(a[inicio]);
         if (slot < 1 || slot > 3)
             throw new IllegalArgumentException("Nó deve ser 1, 2 ou 3");
-        Rede rede = new Rede(a[inicio + 1]);
+        String hosts = a.length > inicio + 1 ? a[inicio + 1] : "auto";
         Path pasta = Path.of(a.length == inicio + 3 ? a[inicio + 2] : "estado/no" + slot);
         if (!separado || a[0].equals("dados"))
-            new Servidor("Dados", slot, rede, pasta);
+            new Servidor("Dados", slot, hosts, pasta);
         if (!separado || a[0].equals("controle"))
-            new Servidor("Controle", slot, rede, pasta);
+            new Servidor("Controle", slot, hosts, pasta);
     }
 }

@@ -34,7 +34,7 @@ final class Replica implements Receiver {
     long epoca;
     int proximaLeitura;
 
-    Replica(String camada, int slot, Path pasta, String ip, int porta, String sementes) throws Exception {
+    Replica(String camada, int slot, Path pasta, Rede rede) throws Exception {
         this.camada = camada; this.slot = slot;
         Files.createDirectories(pasta);
         arquivo = pasta.resolve(camada + ".bin");
@@ -42,10 +42,7 @@ final class Replica implements Receiver {
             try (var in = new ObjectInputStream(Files.newInputStream(arquivo))) { disco = (Disco) in.readObject(); }
         } else disco = new Disco(0, new ArrayList<>(), null);
         disco.log().forEach(estado::aplicar);
-        System.setProperty("banco.ip", ip);
-        System.setProperty("banco.porta", Integer.toString(porta));
-        System.setProperty("banco.sementes", sementes);
-        canal = new JChannel("config/banco.xml").name(camada + "-" + slot);
+        canal = rede.canal(camada, slot).name(camada + "-" + slot);
         grupo = new MessageDispatcher(canal, msg -> receber(msg.getObject())).setReceiver(this);
         canal.connect("BancoVirtual-B-" + camada);
     }

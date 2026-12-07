@@ -7,7 +7,7 @@ import java.nio.file.*;
 import java.io.*;
 
 public class Verifica {
-    static final Rede rede=new Rede("127.0.0.1,127.0.0.1,127.0.0.1");
+    static Rede rede;
     static Properties dados=new Properties();
     static Resposta pedir(String acao,String sessao,String alvo,String texto,long valor) throws Exception {
         return rede.pedir("Banco",Pedido.novo(acao,sessao,alvo,texto,valor));
@@ -72,6 +72,12 @@ public class Verifica {
         System.out.println("200 IDs confirmados | A=1200.00 | B=900.00 | C=900.00 | total=3000.00");
     }
     public static void main(String[] args) throws Exception {
+        try (Rede cliente = Rede.cliente(args[2])) {
+            rede = cliente;
+            verificar(args);
+        }
+    }
+    static void verificar(String[] args) throws Exception {
         Path file=Path.of(args[1]);
         if(Files.exists(file)) try(var in=Files.newInputStream(file)){dados.load(in);}
         String s=dados.getProperty("sessao"), b=dados.getProperty("b");

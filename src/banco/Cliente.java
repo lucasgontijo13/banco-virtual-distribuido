@@ -133,7 +133,9 @@ public final class Cliente {
         }
     }
 
-    public static void main(String[] a) {
-        new Cliente(new Rede(a[0])).rodar();
+    public static void main(String[] a) throws Exception {
+        try (Rede rede = Rede.cliente(a.length == 0 ? "auto" : a[0])) {
+            new Cliente(rede).rodar();
+        }
     }
 }
