@@ -17,11 +17,66 @@ public class Verifica {
         var r=pedir(acao,sessao,alvo,texto,v); exige(r.ok(),r.texto()); return r.texto();
     }
     static void igual(String real,String esperado) { exige(real.equals(esperado),real+" != "+esperado); }
+
+    static List<UUID> enviarCem(String sessao, String destino, CyclicBarrier partida) throws Exception {
+        List<UUID> confirmados = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            Pedido pedido = Pedido.novo("transferir", sessao, destino, "", 100);
+            partida.await(30, TimeUnit.SECONDS);
+            Resposta resposta = rede.pedir("Banco", pedido);
+            exige(resposta.ok(), "Transferência recusada: " + pedido.id() + " " + resposta.texto());
+            confirmados.add(pedido.id());
+        }
+        return confirmados;
+    }
+
+    static void conferirExtrato(String sessao, Set<String> esperados) throws Exception {
+        List<String> linhas = ok("extrato", sessao, "", "", 0).lines().toList();
+        igual(linhas.get(0), "Abertura +1000.00");
+        List<String> movimentos = linhas.subList(1, linhas.size());
+        exige(movimentos.size() == esperados.size(), "Quantidade incorreta de lançamentos");
+        exige(new HashSet<>(movimentos).equals(esperados), "Lançamento ausente, duplicado ou incorreto");
+    }
+
+    static void testarCreditosConcorrentes() throws Exception {
+        String destino = ok("abrir", "", "A", "senhaA", 0);
+        ok("abrir", "", "B", "senhaB", 0);
+        ok("abrir", "", "C", "senhaC", 0);
+        String sessaoA = ok("login", "", "A", "senhaA", 0);
+        String sessaoB = ok("login", "", "B", "senhaB", 0);
+        String sessaoC = ok("login", "", "C", "senhaC", 0);
+        var partida = new CyclicBarrier(2);
+        var clientes = Executors.newFixedThreadPool(2);
+        Set<String> creditos = new HashSet<>();
+        Set<UUID> ids = new HashSet<>();
+        try {
+            var deB = clientes.submit(() -> enviarCem(sessaoB, destino, partida));
+            var deC = clientes.submit(() -> enviarCem(sessaoC, destino, partida));
+            for (var origem : List.of("B", "C")) {
+                Set<String> debitos = new HashSet<>();
+                for (UUID id : (origem.equals("B") ? deB : deC).get()) {
+                    exige(ids.add(id), "ID repetido: " + id);
+                    creditos.add("Transferência " + id + " de " + origem + " +1.00");
+                    debitos.add("Transferência " + id + " para A -1.00");
+                }
+                conferirExtrato(origem.equals("B") ? sessaoB : sessaoC, debitos);
+            }
+        } finally {
+            clientes.shutdownNow();
+        }
+        conferirExtrato(sessaoA, creditos);
+        igual(ok("saldo", sessaoA, "", "", 0), "1200.00");
+        igual(ok("saldo", sessaoB, "", "", 0), "900.00");
+        igual(ok("saldo", sessaoC, "", "", 0), "900.00");
+        igual(ok("auditoria", "", "", "", 0), "3 conta(s) | total 3000.00");
+        System.out.println("200 IDs confirmados | A=1200.00 | B=900.00 | C=900.00 | total=3000.00");
+    }
     public static void main(String[] args) throws Exception {
         Path file=Path.of(args[1]);
         if(Files.exists(file)) try(var in=Files.newInputStream(file)){dados.load(in);}
         String s=dados.getProperty("sessao"), b=dados.getProperty("b");
         switch(args[0]){
+            case "concorrencia" -> testarCreditosConcorrentes();
             case "pronto" -> ok("auditoria","","","",0);
             case "bloqueado" -> {
                 try { pedir("auditoria","","","",0); } catch(java.rmi.RemoteException esperado){ return; }

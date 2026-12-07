@@ -144,6 +144,10 @@ py -3 testes/integracao.py
 python3 testes/integracao.py
 ```
 
+### Transferências simultâneas para o mesmo destinatário
+
+Com as portas livres, execute `python3 testes/integracao.py --concorrencia` no Linux ou `py -3 testes/integracao.py --concorrencia` no Windows. Esse cenário abre um banco temporário com três contas de 1.000,00. Em cada uma de 100 rodadas, dois clientes partem juntos: B envia 1,00 para A e C envia 1,00 para A. O teste compara cada ID confirmado com o débito na origem e o crédito no destino. Para passar, A deve terminar com 1.200,00, B e C com 900,00 cada e a auditoria com 3.000,00.
+
 ## Se os PCs não se encontrarem
 
 Confira se os quatro terminais usam a mesma lista de IPv4 e se o número de cada servidor corresponde à posição do próprio IP. Se abriu outro PowerShell, defina `$servidores` novamente. Com o PC 1 ligado, teste de outro computador a porta do canal de Dados, substituindo o IP abaixo pelo real:

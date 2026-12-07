@@ -1,4 +1,5 @@
 """Teste de falhas com Controle e Dados em seis JVMs locais. Pare a demonstração antes."""
+import argparse
 import os
 import pathlib
 import subprocess
@@ -35,18 +36,23 @@ def aguardar_log(camada, i, trecho):
         time.sleep(0.25)
     raise AssertionError(f"Ausente em {arquivo}: {trecho}")
 
-def verificar(fase, tentar=False):
+def verificar(fase, tentar=False, timeout=50):
     limite = time.monotonic() + (55 if tentar else 0)
     while True:
         r = subprocess.run(["java", "-cp", CP + os.pathsep + str(pasta), "banco.Verifica",
-                            fase, str(pasta / "cenario.properties")], cwd=ROOT, capture_output=True, timeout=50)
+                            fase, str(pasta / "cenario.properties")], cwd=ROOT, capture_output=True, timeout=timeout)
         if r.returncode == 0:
+            if r.stdout:
+                print(r.stdout.decode(errors="replace").strip(), flush=True)
             print("OK", fase, flush=True)
             return
         if time.monotonic() >= limite:
             raise RuntimeError(r.stderr.decode(errors="replace"))
         time.sleep(1)
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--concorrencia", action="store_true", help="Executa 100 rodadas simultâneas de B e C para A")
+args = parser.parse_args()
 pasta = pathlib.Path(tempfile.mkdtemp(prefix="banco-virtual-"))
 print("Evidências:", pasta, flush=True)
 try:
@@ -65,6 +71,10 @@ try:
     verificar("pronto", True)
     iniciar("dados", 3)
     aguardar_log("dados", 1, "[Dados-1, Dados-2, Dados-3]")
+    if args.concorrencia:
+        verificar("pronto", True)
+        verificar("concorrencia", timeout=600)
+        raise SystemExit(0)
     verificar("inicial")
     tela = subprocess.run(["java","-cp",CP,"banco.Cliente",HOSTS], cwd=ROOT, input=b"3\n0\n",
                           capture_output=True, check=True, timeout=20)
