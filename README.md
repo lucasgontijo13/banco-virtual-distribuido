@@ -25,7 +25,7 @@ Use a mesma versão nos quatro PCs, conectados à mesma LAN. Em cada PC servidor
 | PC 3 | `sh controle.sh 3` | `sh dados.sh 3` |
 | PC 4 | `sh cliente.sh` | |
 
-O número (1, 2, 3...) identifica a réplica, suas portas e sua pasta de estado (`estado/noN`). Cada número deve ser usado por um único processo de cada camada. Controle e Dados são processos independentes: dá para iniciar só um deles, e o banco espera a outra camada ficar pronta.
+O número (1, 2, 3...) identifica a réplica, suas portas e sua pasta de estado (`estado/noN`). Cada número deve ser usado por um único processo de cada camada. Controle e Dados são processos independentes: dá para iniciar só um deles, e o banco espera a outra camada ficar pronta. Um banco novo só é criado com a réplica 1 presente; réplicas sem histórico e sem a réplica 1 ficam aguardando, para não abrir um banco vazio no lugar do existente.
 
 Para a demonstração com o nó 1 como primeiro coordenador, aguarde as primeiras linhas de composição no PC 1 antes de iniciar os PCs 2 e 3. Quando os terminais mostrarem `Dados pronta` e `Controle pronta`, abra o cliente no PC 4 e faça uma operação.
 

@@ -16,6 +16,7 @@ public final class Servidor {
     final Registry registro;
     final Api servico, gateway;
     boolean publicado;
+    String aviso = "";
 
     Servidor(String camada, int slot, Path pasta) throws Exception {
         rede = new Rede();
@@ -57,8 +58,12 @@ public final class Servidor {
             if (!ativo && publicado)
                 registro.unbind(replica.camada);
             publicado = ativo;
+            aviso = "";
         } catch (Exception ex) {
-            System.err.println("Atualização: " + ex);
+            String texto = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+            if (!texto.equals(aviso))
+                System.err.println(replica.camada + ": " + texto);
+            aviso = texto;
         }
     }
 

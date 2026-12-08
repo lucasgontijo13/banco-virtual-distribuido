@@ -233,11 +233,15 @@ final class Replica implements Receiver {
     }
 
     void sincronizaEstadoDaReplica(View v) throws Exception {
-        verificar(v);
+        var online = verificar(v);
         if (v.equals(preparada))
             return;
 
         Map<Address, Object> resumos = todos(v, new Pacote("resumo", 0, 0, null));
+
+        boolean vazio = resumos.values().stream().allMatch(r -> ((Resumo) r).ids().isEmpty());
+        if (vazio && !online.contains(1))
+            throw new IOException("Réplicas sem histórico: aguardando a réplica 1 para criar o banco");
 
         Address melhor = null;
         Resumo referencia = null;

@@ -25,7 +25,9 @@ se encontram sozinhos por multicast.
 O número identifica a réplica, suas portas e sua pasta de estado (estado/noN).
 Cada número deve ser usado por um único processo de cada camada. Inicie o
 PC 1 primeiro para que o nó 1 seja o primeiro coordenador. Quando os terminais
-mostrarem "Dados pronta" e "Controle pronta", abra o cliente.
+mostrarem "Dados pronta" e "Controle pronta", abra o cliente. Um banco
+novo só é criado com a réplica 1 presente: réplicas sem histórico e sem a
+réplica 1 aguardam, para não abrir um banco vazio no lugar do existente.
 
 Cada camada exige a maioria das réplicas que já conhece (mínimo de duas
 online). Não há número máximo de servidores: para adicionar outro, inicie um
