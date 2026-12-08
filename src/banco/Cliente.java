@@ -32,7 +32,7 @@ public final class Cliente {
                 : usuarioLogado;
 
         System.out.print("""
-            
+
                 ==========================================
                     BANCO VIRTUAL DISTRIBUÍDO
                 ==========================================
@@ -121,7 +121,6 @@ public final class Cliente {
 
             System.out.println("\nLogin efetuado com sucesso!");
             System.out.println("Bem-vindo(a), " + usuarioLogado + "!");
-
         } else {
             System.out.println(r.texto());
 
@@ -134,7 +133,7 @@ public final class Cliente {
     }
 
     public static void main(String[] a) throws Exception {
-        try (Rede rede = Rede.cliente(a.length == 0 ? "auto" : a[0])) {
+        try (Rede rede = Rede.cliente()) {
             new Cliente(rede).rodar();
         }
     }

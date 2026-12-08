@@ -33,6 +33,8 @@ final class Estado {
     final Map<UUID, Resposta> anteriores = new HashMap<>();
     final Map<String, String> nomes = new HashMap<>();
 
+    final Set<Integer> membros = new TreeSet<>();
+
     static String chave(String s) {
         return s.strip().toLowerCase(Locale.ROOT);
     }
@@ -107,6 +109,10 @@ final class Estado {
             case "sair" -> {
                 sessoes.remove(e.origem());
                 resultado = "Sessão encerrada.";
+            }
+            case "membro" -> {
+                membros.add(Integer.parseInt(e.origem()));
+                resultado = "Réplica " + e.origem() + " adicionada.";
             }
             default -> throw new IllegalStateException(e.tipo());
         }

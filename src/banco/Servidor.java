@@ -17,14 +17,15 @@ public final class Servidor {
     final Api servico, gateway;
     boolean publicado;
 
-    Servidor(String camada, int slot, String hosts, Path pasta) throws Exception {
-        rede = new Rede(hosts, camada + "-" + slot);
-        String ip = rede.ipLocal(slot);
+    Servidor(String camada, int slot, Path pasta) throws Exception {
+        rede = new Rede();
+        replica = new Replica(camada, slot, pasta, rede);
+
+        String ip = replica.canal.getProtocolStack().getTransport().getBindAddress().getHostAddress();
         System.setProperty("java.rmi.server.hostname", ip);
         boolean controle = camada.equals("Controle");
         int porta = (controle ? 1290 : 2290) + slot;
         registro = LocateRegistry.createRegistry(Rede.portaRegistro(camada, slot));
-        replica = new Replica(camada, slot, pasta, rede);
         if (controle) {
             servico = p -> remoto(() -> controlar(p));
             gateway = p -> rede.pedir("Controle", p);
@@ -34,6 +35,7 @@ public final class Servidor {
             gateway = null;
         }
         UnicastRemoteObject.exportObject(servico, porta);
+        rede.anunciar(camada + "-" + slot, ip);
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(this::atualizar, 0, 400,
                 TimeUnit.MILLISECONDS);
     }
@@ -64,7 +66,7 @@ public final class Servidor {
         Replica controle = replica;
         controle.trava.lock();
         try {
-            controle.preparar(controle.canal.getView());
+            controle.sincronizaEstadoDaReplica(controle.canal.getView());
             switch (p.acao()) {
                 case "abrir", "auditoria":
                     return rede.pedir("Dados", p);
@@ -124,16 +126,15 @@ public final class Servidor {
     public static void main(String[] a) throws Exception {
         boolean separado = a.length > 0 && (a[0].equals("controle") || a[0].equals("dados"));
         int inicio = separado ? 1 : 0;
-        if (a.length < inicio + 1 || a.length > inicio + 3)
-            throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número [auto|ip1,ip2,ip3] [diretório]");
+        if (a.length < inicio + 1 || a.length > inicio + 2)
+            throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número [diretório]");
         int slot = Integer.parseInt(a[inicio]);
-        if (slot < 1 || slot > 3)
-            throw new IllegalArgumentException("Nó deve ser 1, 2 ou 3");
-        String hosts = a.length > inicio + 1 ? a[inicio + 1] : "auto";
-        Path pasta = Path.of(a.length == inicio + 3 ? a[inicio + 2] : "estado/no" + slot);
+        if (slot < 1 || slot > Rede.MAIOR_NO)
+            throw new IllegalArgumentException("Nó deve ser um número de 1 a " + Rede.MAIOR_NO);
+        Path pasta = Path.of(a.length == inicio + 2 ? a[inicio + 1] : "estado/no" + slot);
         if (!separado || a[0].equals("dados"))
-            new Servidor("Dados", slot, hosts, pasta);
+            new Servidor("Dados", slot, pasta);
         if (!separado || a[0].equals("controle"))
-            new Servidor("Controle", slot, hosts, pasta);
+            new Servidor("Controle", slot, pasta);
     }
 }

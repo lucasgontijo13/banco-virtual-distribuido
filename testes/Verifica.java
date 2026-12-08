@@ -72,7 +72,7 @@ public class Verifica {
         System.out.println("200 IDs confirmados | A=1200.00 | B=900.00 | C=900.00 | total=3000.00");
     }
     public static void main(String[] args) throws Exception {
-        try (Rede cliente = Rede.cliente(args[2])) {
+        try (Rede cliente = Rede.cliente()) {
             rede = cliente;
             verificar(args);
         }
