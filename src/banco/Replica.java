@@ -42,6 +42,7 @@ final class Replica implements Receiver {
 
     volatile View preparada;
     int proximaLeitura;
+    int aplicados;
 
     Replica(String camada, int slot, Path pasta, Rede rede) throws Exception {
         this.camada = camada;
@@ -51,6 +52,7 @@ final class Replica implements Receiver {
         disco = carregar();
         for (Registro r : disco.log())
             estado.aplicar(r.evento());
+        aplicados = disco.log().size();
         canal = rede.canal(camada, slot).name(camada + "-" + slot);
         grupo = new MessageDispatcher(canal, msg -> receber(msg.getObject())).setReceiver(this);
         canal.connect("BancoVirtual-B-" + camada);
@@ -130,17 +132,22 @@ final class Replica implements Receiver {
                 return true;
             }
             case "ler":
-                if (p.pos() != log.size())
+                if (p.pos() != log.size() || aplicados != log.size())
                     throw new IOException("Réplica desatualizada");
                 return estado.ler((Pedido) p.valor());
-            case "aplicar": {
+            case "gravar": {
                 if (p.pos() != log.size())
                     throw new IOException("Posição inesperada no diário");
-                Registro r = (Registro) p.valor();
                 var novo = new ArrayList<>(log);
-                novo.add(r);
+                novo.add((Registro) p.valor());
                 salvar(new Disco(disco.mandato(), novo));
-                estado.aplicar(r.evento());
+                return true;
+            }
+            case "aplicar": {
+                if (p.pos() >= log.size())
+                    throw new IOException("Operação ainda não gravada");
+                while (aplicados <= p.pos())
+                    estado.aplicar(log.get(aplicados++).evento());
                 if (camada.equals("Dados"))
                     System.out.println("AUDITORIA " + canal.getName() + " total " + Estado.moeda(estado.total()));
                 return true;
@@ -162,12 +169,10 @@ final class Replica implements Receiver {
         salvar(new Disco(p.mandato(), novo));
         if (descartou) {
             estado = new Estado();
-            for (Registro r : novo)
-                estado.aplicar(r.evento());
-        } else {
-            for (Registro r : faltam)
-                estado.aplicar(r.evento());
+            aplicados = 0;
         }
+        while (aplicados < novo.size())
+            estado.aplicar(novo.get(aplicados++).evento());
         bloqueios.clear();
         if (!faltam.isEmpty() || descartou)
             System.out.println(camada + " sincronizou " + faltam.size() + " operação(ões) desde " + p.pos());
@@ -293,7 +298,8 @@ final class Replica implements Receiver {
 
     void replicar(View v, int pos, Evento e) throws Exception {
         long mandato = disco.mandato();
-        todos(v, new Pacote("aplicar", mandato, pos, new Registro(mandato, e)));
+        todos(v, new Pacote("gravar", mandato, pos, new Registro(mandato, e)));
+        todos(v, new Pacote("aplicar", mandato, pos, null));
     }
 
     void lockContas(View v, Par par) throws Exception {

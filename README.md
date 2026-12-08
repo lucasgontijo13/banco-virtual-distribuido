@@ -64,7 +64,7 @@ Cada servidor grava seu estado em `estado/noN/`. Para testar a persistência, an
 
 ## Como o projeto está organizado
 
-Na transferência, o caminho é **cliente → gateway → Controle → Dados**. Cada processo de Controle hospeda um gateway e uma réplica das sessões. Cada processo de Dados guarda e replica contas e extratos. Em cada canal, o coordenador da visão JGroups é o **primário**: ele envia cada operação a todas as réplicas da visão e só responde depois que todas a gravaram em disco. Em transferências, o primário trava as duas contas em todas as réplicas, sempre em ordem de ID, antes de conferir o saldo. O modo `sh banco.sh servidor N` também existe e inicia as duas camadas em uma JVM; use um único modo por número.
+Na transferência, o caminho é **cliente → gateway → Controle → Dados**. Cada processo de Controle hospeda um gateway e uma réplica das sessões. Cada processo de Dados guarda e replica contas e extratos. Em cada canal, o coordenador da visão JGroups é o **primário**: cada escrita tem duas fases. Primeiro todas as réplicas da visão **gravam** a operação no diário em disco, sem mexer no saldo; só depois que todas confirmaram o primário manda **aplicar**, e então responde ao cliente. Em transferências, o primário trava as duas contas em todas as réplicas, sempre em ordem de ID, antes de conferir o saldo. O modo `sh banco.sh servidor N` também existe e inicia as duas camadas em uma JVM; use um único modo por número.
 
 | Arquivo | Responsabilidade |
 | --- | --- |
