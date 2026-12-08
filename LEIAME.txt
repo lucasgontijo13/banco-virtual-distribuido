@@ -1,86 +1,95 @@
 BANCO VIRTUAL | SISTEMAS DISTRIBUÍDOS I • IFMG FORMIGA
 Grupo B — Lucas Gontijo Rodrigues, Kauan Eduardo da Silveira e Rafael André de Sousa
 
-1. EXECUTAR A VERSÃO ENTREGUE
-Descompacte o ZIP e entre na pasta BancoVirtual. Use um terminal POSIX com
-Java 17 ou superior no PATH (java -version). O JGroups 5.3.13.Final já está em
-lib/jgroups.jar. Os comandos abaixo funcionam sem Maven ou acesso à internet.
+1. REQUISITOS
+Terminal POSIX (GNU/Linux, macOS ou Windows com Git Bash/Cygwin) e Java 17 ou
+superior no PATH (confira com: java -version). Para compilar é preciso o JDK
+(javac e jar). O JGroups 5.3.13.Final já está em lib/jgroups.jar; não é preciso
+Maven nem acesso à internet. Todos os PCs devem estar na mesma LAN, com
+multicast IPv4 liberado (veja a seção 6).
 
-Para uma demonstração local, abra quatro terminais na pasta e rode, um por terminal:
-  sh banco.sh servidor 1
-  sh banco.sh servidor 2
-  sh banco.sh servidor 3
-  sh banco.sh cliente
-Aguarde o ingresso dos três membros nos dois canais. Dois nós prontos já
-possibilitam login e operações. A UI é interativa. Abra contas para Ana e Bia,
-anote os dois IDs exibidos e entre com o ID e a senha de Ana. Transfira 125,50
-para Bia pesquisando seu nome e consulte saldo e extrato. Ana deve ficar com
-874,50, Bia com 1.125,50 e a auditoria deve continuar em 2.000,00.
-O rodapé mostra o último total consultado. Cada réplica de dados também imprime
-o total ao aplicar uma operação. A consulta e as transferências usam centavos.
-
-2. EXECUTAR EM COMPUTADORES DIFERENTES
-Copie a mesma versão em todas as máquinas. Use uma LAN IPv4 de laboratório
-com conectividade TCP bidirecional. Exemplo com três computadores:
-  export HOSTS=192.168.1.11,192.168.1.12,192.168.1.13
-Faça esse export em cada terminal, inclusive o do cliente, substituindo os IPs
-pelos reais, exatamente na mesma ordem. Na primeira máquina rode
-"sh banco.sh servidor 1", na segunda "sh banco.sh servidor 2" e na terceira
-"sh banco.sh servidor 3". Rode "sh banco.sh cliente" em qualquer uma delas.
-Com duas máquinas, pode-se repetir o IP da segunda nas posições 2 e 3 e rodar
-lá dois processos em terminais separados. Para demonstrar queda de máquina
-inteira mantendo maioria nesse arranjo, desligue a que hospeda apenas um nó.
-Cada identidade i tem portas TCP fixas (exemplo do nó 1 entre parênteses):
-  1190+i registro RMI (1191), 1290+i objetos RMI (1291),
-  7800+i JGroups Dados (7801), 7900+i JGroups Controle (7901).
-Garanta que a rede do laboratório permita essas portas entre as máquinas.
-Cada slot 1, 2 ou 3 deve existir uma única vez e manter seu próprio disco.
-Para mudar a pasta persistente: sh banco.sh servidor 2 /caminho/privado/no2
-Não compartilhe uma mesma pasta de estado entre processos.
-
-3. COMPILAR A PARTIR DO CÓDIGO-FONTE
-Instale um JDK 17+ (java, javac e jar), entre na pasta e execute:
+2. COMO COMPILAR
+Na pasta BancoVirtual, execute:
   sh compilar.sh
 O script compila src/banco/*.java em build/classes e gera banco.jar.
-Execute com sh banco.sh como descrito acima. Em Windows com PowerShell e JDK,
-a distribuição compilada também roda diretamente (com HOSTS em ordem):
-  java -cp "banco.jar;lib/jgroups.jar" banco.Servidor 1 "127.0.0.1,127.0.0.1,127.0.0.1"
-  java -cp "banco.jar;lib/jgroups.jar" banco.Cliente "127.0.0.1,127.0.0.1,127.0.0.1"
+O ZIP já traz banco.jar compilado; recompile apenas se alterar o código.
 
-4. ROTEIRO DE FALHAS PARA A APRESENTAÇÃO
-(a) Inicie 1, depois 2, depois 3. Cadastre contas, faça login e transfira.
-    Confira o mesmo identificador de transferência nos dois extratos.
-(b) Encerre o processo do nó 1 pelo sistema operacional. Com a mesma sessão
-    no cliente, aguarde a eleição e faça outra transferência. Podem ocorrer
-    tentativas temporariamente indisponíveis durante a detecção da queda.
-(c) Religue 1 com os mesmos argumentos. Procure nos logs de recuperação a
-    posição inicial e a quantidade de operações sincronizadas em cada camada.
-(d) Pare 1 novamente. Faça uma transferência com os nós 2 e 3 e anote o saldo.
-    Pare 2 e 3. Inicie 1 sozinho: as operações aguardam maioria. Inicie 3,
-    verifique o saldo anotado e depois inicie 2. Confira extrato e montante.
-(e) Demonstre rejeição de nome repetido, senha errada e saldo insuficiente.
+3. COMO EXECUTAR
+Cada camada roda em processos separados. Em cada PC servidor, abra dois
+terminais na pasta BancoVirtual. Nenhum IP é digitado: servidores e clientes
+se encontram sozinhos por multicast.
+  PC 1:  sh controle.sh 1      e      sh dados.sh 1
+  PC 2:  sh controle.sh 2      e      sh dados.sh 2
+  PC 3:  sh controle.sh 3      e      sh dados.sh 3
+  PC 4:  sh cliente.sh
+O número identifica a réplica, suas portas e sua pasta de estado (estado/noN).
+Cada número deve ser usado por um único processo de cada camada. Inicie o
+PC 1 primeiro para que o nó 1 seja o primeiro coordenador. Quando os terminais
+mostrarem "Dados pronta" e "Controle pronta", abra o cliente.
 
-5. TESTE AUTOMÁTICO (OPCIONAL PARA A DEMONSTRAÇÃO)
-Requer Python 3.8+, JDK 17+, banco.jar compilado e portas do banco livres:
+Cada camada exige a maioria das réplicas que já conhece (mínimo de duas
+online). Não há número máximo de servidores: para adicionar outro, inicie um
+novo número (1 a 99) em qualquer PC, por exemplo:
+  sh controle.sh 4      e      sh dados.sh 4
+A nova réplica recebe o histórico e passa a contar na maioria. Com 4 réplicas
+conhecidas, a camada só opera com 3 online.
+
+Ensaio em um único computador: abra sete terminais e rode Controle 1-3,
+Dados 1-3 e o cliente. Alternativa: "sh banco.sh servidor N" inicia as duas
+camadas de um número na mesma JVM (não misture os dois modos no mesmo número).
+
+4. USO DO CLIENTE
+Menu: 1 abrir conta | 2 login | 3 saldo | 4 transferência | 5 extrato |
+6 buscar usuário | 7 sair da sessão | 0 fechar. O login e a busca usam o nome
+completo. A transferência pede o nome do destinatário e o valor (ex.: 125,50).
+O rodapé "AUDITORIA" mostra o número de contas e o montante do banco, que deve
+ser sempre 1.000,00 vezes o número de contas. Cada réplica de Dados também
+imprime o montante ao aplicar uma operação.
+
+5. ROTEIRO DE FALHAS PARA A APRESENTAÇÃO
+(a) Inicie 1, depois 2 e 3. Abra as contas Ana e Bia, entre como Ana e
+    transfira 125,50 para Bia. Confira o mesmo ID nos dois extratos.
+(b) Encerre (Ctrl+C ou kill) o Dados do nó 1. Com a mesma sessão, faça outra
+    transferência: as réplicas 2 e 3 continuam atendendo.
+(c) Religue o nó 1 com o mesmo número. O terminal mostra
+    "Dados sincronizou N operação(ões) desde X".
+(d) Encerre duas réplicas de Dados: sem maioria, as operações ficam
+    indisponíveis. Religue uma e o banco volta.
+(e) Encerre todos os processos e reinicie-os: o banco espera a maioria,
+    compara os históricos, copia o mais atualizado e mantém saldos e extratos.
+(f) Inicie controle.sh 4 e dados.sh 4: a réplica 4 recebe os dados e a
+    maioria passa a 3 de 4.
+(g) Demonstre nome repetido, senha errada e saldo insuficiente.
+Para começar com o banco vazio, apague a pasta estado/ antes de iniciar.
+
+6. REDE E PORTAS (N = número do nó)
+Grupo multicast 239.192.71.43:
+  UDP 45732 (MPING Dados), 45733 (MPING Controle), 45734 (descoberta do cliente)
+TCP entre os PCs:
+  Dados:    7800+N canal JGroups, 12800+N FD_SOCK2, 2190+N registro RMI,
+            2290+N objetos RMI
+  Controle: 7900+N canal JGroups, 12900+N FD_SOCK2, 1190+N registro RMI,
+            1290+N objetos RMI
+Se o PC tiver mais de uma placa de rede (VPN, máquina virtual), escolha a da
+LAN ao iniciar o servidor, por exemplo:
+  BANCO_INTERFACE=192.168.0.10 sh dados.sh 1
+
+7. TESTE AUTOMÁTICO (OPCIONAL)
+Requer Python 3.8+, JDK 17+ e as portas livres (pare a demonstração antes):
   python3 testes/integracao.py
-O teste inicia e encerra apenas as JVMs que ele cria. Usa pastas temporárias
-novas, independentes dos dados da apresentação. Imprime o caminho dos logs
-no início. O arquivo cenario.properties nessa pasta contém a sessão de teste.
-Abrange autenticação, concorrência, repetição de uma requisição, leitura,
-extratos, auditoria da CLI, troca de coordenador, recuperação incremental,
-bloqueio sem maioria e reinício com disco antigo. Consulte o relatório.
-Se o serviço não subir, confira a versão do Java, os IPs/portas, o número
-mínimo de nós e se cada servidor consegue escrever no seu diretório de estado.
-O sistema foi projetado para uma LAN confiável e falhas por parada de processo.
-A persistência exige sistema de arquivos local com substituição atômica.
+  python3 testes/integracao.py --concorrencia
+O primeiro testa cadastro, login, concorrência, repetição de pedido, queda do
+coordenador, recuperação incremental, bloqueio sem maioria e reinício com
+disco desatualizado. O segundo faz 100 rodadas de transferências simultâneas
+de B e C para A. Os dados ficam em pastas temporárias, separados da
+apresentação.
 
-6. ARQUIVOS
-src/banco/         API remota, cliente, gateway, coordenação e estado
-config/banco.xml   pilha utilizada pelos canais Dados e Controle
+8. ARQUIVOS
+src/banco/         código-fonte (cliente, gateway, réplicas e estado)
 banco.jar          classes compiladas da aplicação
-lib/jgroups.jar    biblioteca JGroups com a licença no arquivo interno LICENSE
+config/banco.xml   pilha de protocolos JGroups dos canais Controle e Dados
+lib/jgroups.jar    biblioteca JGroups
+banco.sh           inicialização POSIX (controle.sh, dados.sh e cliente.sh a usam)
 compilar.sh        compilação POSIX
-banco.sh           inicialização POSIX
-testes/            teste repetível com três JVMs locais
-Relatorio.pdf      arquitetura, protocolos, decisões e limitações
-
+testes/            testes automáticos
+Relatorio.pdf      arquitetura, decisões, protocolos e resultados
