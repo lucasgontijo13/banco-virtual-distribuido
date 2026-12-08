@@ -53,7 +53,7 @@ final class Replica implements Receiver {
         for (Registro r : disco.log())
             estado.aplicar(r.evento());
         aplicados = disco.log().size();
-        canal = rede.canal(camada, slot).name(camada + "-" + slot);
+        canal = rede.canal(camada).name(camada + "-" + slot);
         grupo = new MessageDispatcher(canal, msg -> receber(msg.getObject())).setReceiver(this);
         canal.connect("BancoVirtual-B-" + camada);
     }
@@ -191,7 +191,7 @@ final class Replica implements Receiver {
             } catch (RuntimeException ex) {
                 n = -1;
             }
-            if (!nome.startsWith(camada + "-") || n < 1 || n > Rede.MAIOR_NO || !presentes.add(n))
+            if (!nome.startsWith(camada + "-") || n < 1 || !presentes.add(n))
                 throw new IOException("Identidade de réplica inválida: " + a);
         }
         return presentes;

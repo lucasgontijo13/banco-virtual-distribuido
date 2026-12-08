@@ -25,8 +25,17 @@ public final class Servidor {
         String ip = replica.canal.getProtocolStack().getTransport().getBindAddress().getHostAddress();
         System.setProperty("java.rmi.server.hostname", ip);
         boolean controle = camada.equals("Controle");
-        int porta = (controle ? 1290 : 2290) + slot;
-        registro = LocateRegistry.createRegistry(Rede.portaRegistro(camada, slot));
+        int porta = 1100;
+        Registry criado = null;
+        while (criado == null) {
+            try {
+                criado = LocateRegistry.createRegistry(porta);
+            } catch (java.rmi.server.ExportException ocupada) {
+                if (++porta > 2099)
+                    throw ocupada;
+            }
+        }
+        registro = criado;
         if (controle) {
             servico = p -> remoto(() -> controlar(p));
             gateway = p -> rede.pedir("Controle", p);
@@ -36,7 +45,7 @@ public final class Servidor {
             gateway = null;
         }
         UnicastRemoteObject.exportObject(servico, porta);
-        rede.anunciar(camada + "-" + slot, ip);
+        rede.anunciar(camada + "-" + slot, ip, porta);
         Executors.newSingleThreadScheduledExecutor().scheduleWithFixedDelay(this::atualizar, 0, 400,
                 TimeUnit.MILLISECONDS);
     }
@@ -134,8 +143,8 @@ public final class Servidor {
         if (a.length < inicio + 1 || a.length > inicio + 2)
             throw new IllegalArgumentException("Uso: banco.Servidor [controle|dados] número [diretório]");
         int slot = Integer.parseInt(a[inicio]);
-        if (slot < 1 || slot > Rede.MAIOR_NO)
-            throw new IllegalArgumentException("Nó deve ser um número de 1 a " + Rede.MAIOR_NO);
+        if (slot < 1)
+            throw new IllegalArgumentException("Nó deve ser um número positivo");
         Path pasta = Path.of(a.length == inicio + 2 ? a[inicio + 1] : "estado/no" + slot);
         if (!separado || a[0].equals("dados"))
             new Servidor("Dados", slot, pasta);

@@ -22,7 +22,8 @@ se encontram sozinhos por multicast.
   PC 2:  sh controle.sh 2      e      sh dados.sh 2
   PC 3:  sh controle.sh 3      e      sh dados.sh 3
   PC 4:  sh cliente.sh
-O número identifica a réplica, suas portas e sua pasta de estado (estado/noN).
+O número identifica a réplica e sua pasta de estado (estado/noN); as portas
+são as primeiras livres de cada faixa (seção 6).
 Cada número deve ser usado por um único processo de cada camada. Inicie o
 PC 1 primeiro para que o nó 1 seja o primeiro coordenador. Quando os terminais
 mostrarem "Dados pronta" e "Controle pronta", abra o cliente. Um banco
@@ -31,7 +32,7 @@ réplica 1 aguardam, para não abrir um banco vazio no lugar do existente.
 
 Cada camada exige a maioria das réplicas que já conhece (mínimo de duas
 online). Não há número máximo de servidores: para adicionar outro, inicie um
-novo número (1 a 99) em qualquer PC, por exemplo:
+novo número (qualquer número a partir de 1) em qualquer PC, por exemplo:
   sh controle.sh 4      e      sh dados.sh 4
 A nova réplica recebe o histórico e passa a contar na maioria. Com 4 réplicas
 conhecidas, a camada só opera com 3 online.
@@ -64,14 +65,14 @@ imprime o montante ao aplicar uma operação.
 (g) Demonstre nome repetido, senha errada e saldo insuficiente.
 Para começar com o banco vazio, apague a pasta estado/ antes de iniciar.
 
-6. REDE E PORTAS (N = número do nó)
+6. REDE E PORTAS
 Grupo multicast 239.192.71.43:
   UDP 45732 (MPING Dados), 45733 (MPING Controle), 45734 (descoberta do cliente)
-TCP entre os PCs:
-  Dados:    7800+N canal JGroups, 12800+N FD_SOCK2, 2190+N registro RMI,
-            2290+N objetos RMI
-  Controle: 7900+N canal JGroups, 12900+N FD_SOCK2, 1190+N registro RMI,
-            1290+N objetos RMI
+TCP entre os PCs (cada processo pega a primeira porta livre de cada faixa e
+informa a porta RMI na resposta da descoberta):
+  7800 a 8800    canal JGroups
+  12800 a 13800  FD_SOCK2 (porta do canal + 5000)
+  1100 a 2099    registro e objetos RMI
 Se o PC tiver mais de uma placa de rede (VPN, máquina virtual), escolha a da
 LAN ao iniciar o servidor, por exemplo:
   BANCO_INTERFACE=192.168.0.10 sh dados.sh 1

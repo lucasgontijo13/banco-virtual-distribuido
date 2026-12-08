@@ -25,18 +25,18 @@ Use a mesma versão nos quatro PCs, conectados à mesma LAN. Em cada PC servidor
 | PC 3 | `sh controle.sh 3` | `sh dados.sh 3` |
 | PC 4 | `sh cliente.sh` | |
 
-O número (1, 2, 3...) identifica a réplica, suas portas e sua pasta de estado (`estado/noN`). Cada número deve ser usado por um único processo de cada camada. Controle e Dados são processos independentes: dá para iniciar só um deles, e o banco espera a outra camada ficar pronta. Um banco novo só é criado com a réplica 1 presente; réplicas sem histórico e sem a réplica 1 ficam aguardando, para não abrir um banco vazio no lugar do existente.
+O número (1, 2, 3...) identifica a réplica e sua pasta de estado (`estado/noN`). As portas não dependem dele: cada processo pega a próxima porta livre. Cada número deve ser usado por um único processo de cada camada. Controle e Dados são processos independentes: dá para iniciar só um deles, e o banco espera a outra camada ficar pronta. Um banco novo só é criado com a réplica 1 presente; réplicas sem histórico e sem a réplica 1 ficam aguardando, para não abrir um banco vazio no lugar do existente.
 
 Para a demonstração com o nó 1 como primeiro coordenador, aguarde as primeiras linhas de composição no PC 1 antes de iniciar os PCs 2 e 3. Quando os terminais mostrarem `Dados pronta` e `Controle pronta`, abra o cliente no PC 4 e faça uma operação.
 
 ### Adicionar mais servidores
 
-Basta iniciar um novo número, em qualquer PC: `sh controle.sh 4` e `sh dados.sh 4`. A réplica nova recebe todo o histórico da camada e depois entra na lista de réplicas conhecidas. O coordenador mostra a situação, por exemplo `Dados pronta: 4 online de 4 conhecidas [1, 2, 3, 4], maioria 3`. A partir daí a camada só opera com 3 das 4 réplicas online. Os números vão de 1 a 99.
+Basta iniciar um novo número, em qualquer PC: `sh controle.sh 4` e `sh dados.sh 4`. A réplica nova recebe todo o histórico da camada e depois entra na lista de réplicas conhecidas. O coordenador mostra a situação, por exemplo `Dados pronta: 4 online de 4 conhecidas [1, 2, 3, 4], maioria 3`. A partir daí a camada só opera com 3 das 4 réplicas online. Não há número máximo: qualquer número a partir de 1 serve, por exemplo `sh dados.sh 150`.
 
 ### Como os servidores e o cliente se encontram
 
 - Os membros de cada canal JGroups (`BancoVirtual-B-Controle` e `BancoVirtual-B-Dados`) se descobrem pelo protocolo **MPING** (multicast).
-- O cliente não entra nos canais. Ele envia uma pergunta por **multicast UDP** na LAN, e cada servidor responde com seu nome e IP. Com isso, o cliente procura o serviço **Banco** nos registros RMI dos servidores de Controle. Da mesma forma, o gateway encontra o coordenador de **Controle**, e o Controle encontra o coordenador de **Dados**.
+- O cliente não entra nos canais. Ele envia uma pergunta por **multicast UDP** na LAN, e cada servidor responde com seu nome, seu IP e a porta do seu registro RMI. Com isso, o cliente procura o serviço **Banco** nos registros RMI dos servidores de Controle. Da mesma forma, o gateway encontra o coordenador de **Controle**, e o Controle encontra o coordenador de **Dados**.
 - Só o coordenador de cada canal mantém o nome da camada publicado no seu registro RMI. Quando o coordenador cai, o próximo membro da visão assume e publica o nome.
 
 ### Windows ou ensaio em um único computador
@@ -105,15 +105,14 @@ Execute `python3 testes/integracao.py --concorrencia` no Linux ou `py -3 testes/
 
 ## Se os PCs não se encontrarem
 
-A descoberta depende de **multicast IPv4** na LAN: os PCs precisam estar na mesma rede e o switch e o firewall precisam deixar passar o grupo **239.192.71.43**. Libere entre os PCs as portas abaixo (N = número do nó):
+A descoberta depende de **multicast IPv4** na LAN: os PCs precisam estar na mesma rede e o switch e o firewall precisam deixar passar o grupo **239.192.71.43**. Libere entre os PCs as portas abaixo. Cada processo pega a primeira porta livre de cada faixa, então o primeiro processo de um PC usa o início da faixa, o segundo a porta seguinte, e assim por diante:
 
-| Uso | Protocolo | Dados | Controle |
-| --- | --- | --- | --- |
-| Descoberta dos membros dos canais (MPING) | UDP | 45732 | 45733 |
-| Descoberta de servidores pelo cliente | UDP | 45734 | 45734 |
-| Canal JGroups | TCP | 7800+N | 7900+N |
-| Detector de falhas (FD_SOCK2) | TCP | 12800+N | 12900+N |
-| Registro RMI | TCP | 2190+N | 1190+N |
-| Objetos RMI | TCP | 2290+N | 1290+N |
+| Uso | Protocolo | Portas |
+| --- | --- | --- |
+| Descoberta dos membros dos canais (MPING) | UDP | 45732 (Dados) e 45733 (Controle) |
+| Descoberta de servidores pelo cliente | UDP | 45734 |
+| Canal JGroups | TCP | 7800 a 8800 |
+| Detector de falhas (FD_SOCK2) | TCP | 12800 a 13800 (porta do canal + 5000) |
+| Registro e objetos RMI | TCP | 1100 a 2099 |
 
 Se um PC tiver mais de uma placa de rede (VPN, máquina virtual) e o terminal mostrar um endereço físico diferente do IP da LAN, escolha a placa ao iniciar o servidor: `BANCO_INTERFACE=192.168.0.10 sh dados.sh 1`, usando o IP daquele PC.

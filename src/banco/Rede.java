@@ -12,8 +12,6 @@ import org.jgroups.conf.XmlConfigurator;
 import static banco.Api.*;
 
 final class Rede implements AutoCloseable {
-    static final int MAIOR_NO = 99;
-
     static final String GRUPO = "239.192.71.43";
     static final int PORTA_DESCOBERTA = 45734;
     private static final String PERGUNTA = "BANCO-VIRTUAL-B?", RESPOSTA = "BANCO-VIRTUAL-B ";
@@ -25,29 +23,19 @@ final class Rede implements AutoCloseable {
         return new Rede();
     }
 
-    JChannel canal(String camada, int slot) throws Exception {
+    JChannel canal(String camada) throws Exception {
         XmlConfigurator config;
         try (var arquivo = Files.newInputStream(Path.of("config/banco.xml"))) {
             config = XmlConfigurator.getInstance(arquivo);
         }
         boolean dados = camada.equals("Dados");
-        int base = dados ? 7800 : 7900;
-        var protocolos = config.getProtocolStack();
-
-        for (var protocolo : protocolos) {
-            var propriedades = protocolo.getProperties();
-            switch (protocolo.getProtocolName()) {
-                case "TCP" -> {
-                    propriedades.put("bind_port", Integer.toString(base + slot));
-                    propriedades.put("port_range", "0");
-                }
-                case "MPING" -> propriedades.put("mcast_port", dados ? "45732" : "45733");
-            }
-        }
+        for (var protocolo : config.getProtocolStack())
+            if (protocolo.getProtocolName().equals("MPING"))
+                protocolo.getProperties().put("mcast_port", dados ? "45732" : "45733");
         return new JChannel(config);
     }
 
-    void anunciar(String nome, String ip) throws IOException {
+    void anunciar(String nome, String ip, int porta) throws IOException {
         ouvinte = new MulticastSocket(PORTA_DESCOBERTA);
         var grupo = new InetSocketAddress(InetAddress.getByName(GRUPO), 0);
         int entrou = 0;
@@ -56,7 +44,7 @@ final class Rede implements AutoCloseable {
         }
         if (entrou == 0)
             ouvinte.joinGroup(grupo, null);
-        byte[] resposta = (RESPOSTA + nome + " " + ip).getBytes(StandardCharsets.UTF_8);
+        byte[] resposta = (RESPOSTA + nome + " " + ip + " " + porta).getBytes(StandardCharsets.UTF_8);
         var socket = ouvinte;
         Thread t = new Thread(() -> {
             byte[] buffer = new byte[256];
@@ -88,7 +76,7 @@ final class Rede implements AutoCloseable {
     }
 
     private synchronized Map<String, List<Destino>> descobrir() throws IOException {
-        var achados = new TreeMap<String, String>();
+        var achados = new TreeMap<String, String[]>();
         try (var socket = new MulticastSocket(0)) {
             socket.setTimeToLive(1);
             socket.setSoTimeout(100);
@@ -113,18 +101,19 @@ final class Rede implements AutoCloseable {
                     if (!texto.startsWith(RESPOSTA))
                         continue;
                     String[] partes = texto.substring(RESPOSTA.length()).split(" ");
-                    if (partes.length == 2 && achados.putIfAbsent(partes[0], partes[1]) == null && achados.size() == 1)
+                    if (partes.length == 3 && achados.putIfAbsent(partes[0], partes) == null && achados.size() == 1)
                         fim = Math.min(fim, System.nanoTime() + 300_000_000L);
                 } catch (SocketTimeoutException semResposta) { }
             }
         }
         var resultado = new HashMap<String, List<Destino>>();
-        achados.forEach((nome, ip) -> {
+        achados.forEach((nome, partes) -> {
             int traco = nome.lastIndexOf('-');
             try {
                 int slot = Integer.parseInt(nome.substring(traco + 1));
-                if (traco > 0 && slot >= 1 && slot <= MAIOR_NO)
-                    resultado.computeIfAbsent(nome.substring(0, traco), k -> new ArrayList<>()).add(new Destino(ip, slot));
+                int porta = Integer.parseInt(partes[2]);
+                if (traco > 0 && slot >= 1)
+                    resultado.computeIfAbsent(nome.substring(0, traco), k -> new ArrayList<>()).add(new Destino(partes[1], porta, slot));
             } catch (NumberFormatException ignorada) { }
         });
         resultado.values().forEach(l -> l.sort(Comparator.comparingInt(Destino::slot)));
@@ -137,11 +126,7 @@ final class Rede implements AutoCloseable {
             ouvinte.close();
     }
 
-    static int portaRegistro(String servico, int slot) {
-        return (servico.equals("Dados") ? 2190 : 1190) + slot;
-    }
-
-    record Destino(String ip, int slot) {}
+    record Destino(String ip, int porta, int slot) {}
 
     private List<Destino> destinos(String nome, boolean atualizar) throws IOException {
         String camada = nome.equals("Banco") ? "Controle" : nome;
@@ -164,7 +149,7 @@ final class Rede implements AutoCloseable {
             }
             for (Destino destino : lista) {
                 try {
-                    Registry registro = LocateRegistry.getRegistry(destino.ip(), portaRegistro(nome, destino.slot()));
+                    Registry registro = LocateRegistry.getRegistry(destino.ip(), destino.porta());
                     return ((Api) registro.lookup(nome)).executar(p);
                 } catch (RemoteException | NotBoundException ex) {
                     ultima = ex;
